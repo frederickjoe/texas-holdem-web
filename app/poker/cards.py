@@ -30,6 +30,9 @@ def make_deck():
 
 
 def rank_name(value: int) -> str:
+    """牌力点数的展示名: 内部记法用单字符 T 表示 10, 面向玩家写作 10。"""
+    if value == 10:
+        return "10"
     return VALUE_CHARS.get(value, str(value))
 
 

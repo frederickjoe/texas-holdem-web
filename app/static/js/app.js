@@ -189,9 +189,11 @@ function renderSeats(d) {
     }
 
     // 类名/位置: 仅在变化时更新, 避免动画重启
+    const out = p.chips === 0 && !p.in_hand;   // 输光出局(参战全下者 chips 也是 0, 但 in_hand)
     const cls = "seat" +
       (p.is_turn ? " turn" : "") +
       (p.folded ? " folded" : "") +
+      (out ? " out" : "") +
       (p.won > 0 ? " winner" : "") +
       (order === 0 ? " south" : "");
     if (el.cls !== cls) { el.root.className = cls; el.cls = cls; }
@@ -220,6 +222,7 @@ function renderSeats(d) {
     let badges = "";
     if (p.is_dealer) badges += `<span class="badge dealer">D</span>`;
     if (p.all_in) badges += `<span class="badge allin">全下</span>`;
+    if (out) badges += `<span class="badge off">出局</span>`;
     if (!p.connected) badges += `<span class="badge off">离线</span>`;
     if (p.folded && p.in_hand) badges += `<span class="badge off">弃牌</span>`;
     el.plate.innerHTML =
@@ -273,6 +276,7 @@ const chipModel = {
   flying: new Set(),       // 飞行中的筹码实体
   seats: {},               // seat -> {list:[], sum}  玩家面前的筹码堆
   trackedBet: {},          // seat -> 上次见到的 total_bet
+  pendingShowdown: null,   // 摊牌时还有筹码在飞: 存下状态, 等全部落定后补跑结算
 };
 
 function lightenHex(hex, f) {
@@ -545,18 +549,29 @@ function flightDone(chip, dest) {
   chipModel.pendingFlights = Math.max(0, chipModel.pendingFlights - 1);
   chip.el.getAnimations().forEach((a) => a.cancel());   // 解除 fill 对 left/top 的锁定
   if (dest === "pot") {
-    if (chip.handNo !== chipModel.handNo) { chip.el.remove(); return; }  // 跨手牌的迟到筹码
-    chip.el.style.zIndex = String(100 + chipModel.pot.length);  // 后落者盖上
-    chipModel.pot.push(chip); placeChip(chip.el, chip.x, chip.y); return;
+    if (chip.handNo !== chipModel.handNo) {
+      chip.el.remove();                                 // 跨手牌的迟到筹码
+    } else {
+      chip.el.style.zIndex = String(100 + chipModel.pot.length);  // 后落者盖上
+      chipModel.pot.push(chip); placeChip(chip.el, chip.x, chip.y);
+    }
+  } else if (dest) {
+    convertChipView(chip, true);                        // 落入座位堆: 翻回侧视图
+    placeChip(chip.el, chip.x, chip.y);
+    dest.list.push(chip);
+    dest.sum += chip.denom;
+    layoutPile(dest);
+    chip.el.animate([{ transform: "scale(1.25)", opacity: .7 }, { transform: "scale(1)", opacity: 1 }],
+      { duration: 160, easing: "ease-out" });
+  } else {
+    chip.el.remove();
   }
-  if (!dest) { chip.el.remove(); return; }
-  convertChipView(chip, true);                          // 落入座位堆: 翻回侧视图
-  placeChip(chip.el, chip.x, chip.y);
-  dest.list.push(chip);
-  dest.sum += chip.denom;
-  layoutPile(dest);
-  chip.el.animate([{ transform: "scale(1.25)", opacity: .7 }, { transform: "scale(1)", opacity: 1 }],
-    { duration: 160, easing: "ease-out" });
+  // 最后一枚在飞筹码落定: 摊牌/退款曾因底池残缺被推迟, 此刻筹码已齐, 补跑
+  if (chipModel.pendingFlights === 0 && chipModel.pendingShowdown) {
+    const dw = chipModel.pendingShowdown;
+    chipModel.pendingShowdown = null;
+    if (dw.hand_no === chipModel.handNo) chipSync(dw);
+  }
 }
 
 /* 直线 + 弧顶 + 逐枚错开; 到达后由 onArrive 决定去向 */
@@ -664,6 +679,7 @@ function resetChipHand(handNo) {
   chipModel.flying.clear();
   chipModel.pendingFlights = 0;
   chipModel.winFlying = false;
+  chipModel.pendingShowdown = null;
   chipModel.handNo = handNo;
   chipModel.trackedBet = {};
   chipModel.seededHand = -1;
@@ -706,6 +722,11 @@ function chipSync(d) {
     if (!p) continue;
     const prev = chipModel.trackedBet[p.seat];
     const delta = p.total_bet - prev;
+    // 下注筹码还在空中时底池是残缺的: 退款推迟(从残缺底池取筹码会取错/超取)
+    if (delta < 0 && !chipModel.winFlying && chipModel.pendingFlights > 0) {
+      chipModel.pendingShowdown = d;     // trackedBet 保留旧值, 待落定后补跑
+      continue;
+    }
     if (delta > 0) {
       flyBetToPot(p, delta);
     } else if (delta < 0 && !chipModel.winFlying) {
@@ -733,10 +754,17 @@ function chipSync(d) {
   }
 
   // 5) 结算: 底池实体逐枚飞向赢家(可多赢家)—— 必须先于座位堆对账,
-  //    否则摊牌快照(筹码已含奖金)会先预建堆, 筹码飞入后重复计数
-  if (d.phase === "showdown" && !chipModel.winFlying && chipModel.pot.length > 0) {
-    const winners = d.players.filter((p) => p && p.won > 0);
-    if (winners.length > 0) flyPotToWinners(winners, d.hand_no);
+  //    否则摊牌快照(筹码已含奖金)会先预建堆, 筹码飞入后重复计数。
+  //    摊牌广播紧跟最后一记下注的广播(毫秒级), 筹码还在空中——此时按残缺
+  //    底池分池, 迟到的筹码落定后会滞留筹码区。推迟: 存下状态, 由
+  //    flightDone 在全部落定后补跑
+  if (d.phase === "showdown" && !chipModel.winFlying) {
+    if (chipModel.pendingFlights > 0) {
+      chipModel.pendingShowdown = d;
+    } else if (chipModel.pot.length > 0) {
+      const winners = d.players.filter((p) => p && p.won > 0);
+      if (winners.length > 0) flyPotToWinners(winners, d.hand_no);
+    }
   }
 
   // 6) 座位堆对账(飞行全部落定后才重建; 进房首次也在此建堆)
@@ -772,6 +800,8 @@ function renderAction(d) {
       status.textContent = "你已输光筹码，等待下一手开始后可补充筹码。";
     } else if (d.phase === "waiting") {
       status.textContent = `等待玩家加入（至少 2 人开局）· 盲注 ${d.sb}/${d.bb}`;
+    } else if (you && you.chips === 0 && !you.in_hand && d.phase !== "showdown") {
+      status.textContent = "你已出局，摊牌阶段可补充筹码重新加入。";
     } else if (you && !you.in_hand && d.phase !== "showdown") {
       status.textContent = "你在观战，下一手自动加入。";
     } else {

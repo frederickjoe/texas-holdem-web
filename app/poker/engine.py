@@ -19,6 +19,7 @@ BIG_BLIND = 20
 TURN_SECONDS = 30
 OFFLINE_ACT_SECONDS = 4   # 离线玩家行动宽限: 从断线时刻起这么多秒内自动过牌/弃牌
 SHOWDOWN_SECONDS = 7
+SHOWDOWN_SETTLE_DELAY = 2.0   # 摊牌亮牌后, 等待片刻再结算分池
 AUTO_DELAY = 0.8          # 托管决策前的停顿(秒), 让界面有反应时间
 AUTO_SIMS = 200           # 托管胜率估算的蒙特卡洛模拟次数
 MAX_PLAYERS = max(2, min(12, int(os.environ.get("POKER_MAX_PLAYERS", "12"))))
@@ -447,6 +448,13 @@ class Room:
             self.stats.setdefault(p.name, {"bought": 0, "hands": 0, "bank": 0})
             self.stats[p.name]["hands"] += 1
 
+        # 未参战的座位(输光出局等): 清掉上一手残留——否则旧底牌/牌型一直挂着,
+        # 摊牌 reveal 时还会把旧牌亮给全场
+        for p in self.seats:
+            if p is not None and p not in elig:
+                p.reset_for_hand()
+                p.in_hand = False
+
         # 盲注（单挑时按钮位是小盲）
         if len(elig) == 2:
             sb_p = self.seats[self.dealer_seat]
@@ -500,7 +508,7 @@ class Room:
         if self.alive_count() == 1:
             self.finish_uncontested()
         else:
-            self.showdown()
+            await self.showdown()
         self.touch()
 
     def can_bet_more(self) -> bool:
@@ -650,7 +658,7 @@ class Room:
             prev = lvl
         return pots
 
-    def showdown(self):
+    async def showdown(self):
         self.refund_uncalled()
         self.phase = "showdown"
         self.revealed = True
@@ -661,7 +669,11 @@ class Room:
             scores[p.seat] = score
             p.hand_desc = describe(score)
 
-        # 奇数筹码给距离按钮最近的赢家
+        # 先广播亮牌(尚未结算), 留出看牌时间; 随后 award 赢家并再次广播
+        self.broadcast()
+        await asyncio.sleep(SHOWDOWN_SETTLE_DELAY)
+
+        # 结算: 奇数筹码给距离按钮最近的赢家
         for amount, eligible in self.build_pots():
             if not eligible or amount == 0:
                 continue
@@ -728,7 +740,7 @@ class Room:
                 "hand_desc": p.hand_desc,
                 "won": p.won,
             }
-            if p.hole and (p is me or (reveal and not p.folded)):
+            if p.hole and p.in_hand and (p is me or (reveal and not p.folded)):
                 info["cards"] = p.hole
             players.append(info)
 

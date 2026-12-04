@@ -209,6 +209,8 @@ input { font-family: inherit; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 2px rgba(232,193,90,.25), 0 0 10px rgba(232,193,90,.2); } }
 .seat.folded { opacity: .45; }
 .seat.folded .plate { filter: grayscale(.7); }
+.seat.out { opacity: .5; }
+.seat.out .plate { filter: grayscale(1); }
 .seat.winner .plate { border-color: #7ee2a0; box-shadow: 0 0 0 2px rgba(126,226,160,.6), 0 0 26px rgba(126,226,160,.5); }
 .seat .name {
   font-size: 14px; font-weight: 600; max-width: 128px;
