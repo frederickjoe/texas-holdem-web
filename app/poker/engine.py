@@ -141,6 +141,7 @@ class Room:
         self.action_future = None
         self.wake = asyncio.Event()
         self.last_activity = time.time()
+        self.revealed = False     # 是否真正摊牌(弃牌获胜不亮牌)
         self.task = asyncio.create_task(self.run())
 
     def touch(self):
@@ -436,6 +437,7 @@ class Room:
         self.min_raise = BIG_BLIND
         self.turn_seat = None
         self.action_future = None
+        self.revealed = False
         self.hand_players = elig
         for p in elig:
             p.reset_for_hand()
@@ -623,6 +625,7 @@ class Room:
         winner.chips += pot
         winner.won = pot
         self.phase = "showdown"
+        self.revealed = False   # 弃牌获胜不亮牌
         self.log(f"其余玩家都弃牌，「{winner.name}」赢得 {pot}")
         for p in self.hand_players:
             p.bet_street = 0
@@ -647,6 +650,7 @@ class Room:
     def showdown(self):
         self.refund_uncalled()
         self.phase = "showdown"
+        self.revealed = True
         contenders = [p for p in self.hand_players if p.playing]
         scores = {}
         for p in contenders:
@@ -699,7 +703,7 @@ class Room:
 
     def snapshot_for(self, client: Client) -> dict:
         me = client.player
-        reveal = self.phase == "showdown"
+        reveal = self.phase == "showdown" and self.revealed
         players = []
         for p in self.seats:
             if p is None:
