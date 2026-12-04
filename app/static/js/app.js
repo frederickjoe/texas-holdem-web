@@ -363,15 +363,23 @@ function removeChips(list) {
   list.length = 0;
 }
 
-/* 座位堆排布(侧视图): 大面额在底, 每摞 8 枚, 满了向右再起一摞 */
+/* 座位堆排布(侧视图): 大面额在底, 每摞 8 枚, 摞与摞、枚与枚轻微错开,
+ * 像随手码放的自然钱堆; z 序与堆叠序一致 —— 上面的筹码盖住下面的 */
 function layoutPile(pile) {
   pile.list.sort((a, b) => b.denom - a.denom || a.id - b.id);
+  const seed = (pile.list[0] ? pile.list[0].id : pile.seat) * 17;
   pile.list.forEach((c, i) => {
     const col = Math.floor(i / 8);
-    const jx = (((c.id * 37) % 3) - 1) * 0.7;   // 微小错位, 避免机械感
-    c.x = pile.ax + col * 18 + jx;
-    c.y = pile.ay - (i % 8) * 4.5;
+    // 摞的基准位置: 向右 20px/摞, 各摞带 ±3px 水平、±2px 垂直的固定抖动
+    const colX = ((col * 29 + seed) % 7 - 3) * 1.1;
+    const colY = ((col * 13 + seed) % 5 - 2) * 0.9;
+    // 摞内每枚: ±1.8px 水平错位, ±0.6px 垂直错位(基于筹码 id 稳定不跳)
+    const jx = ((c.id * 37) % 5 - 2) * 0.9;
+    const jy = ((c.id * 53) % 3 - 1) * 0.6;
+    c.x = pile.ax + col * 20 + colX + jx;
+    c.y = pile.ay + colY - (i % 8) * 4.5 + jy;
     placeChip(c.el, c.x, c.y);
+    c.el.style.zIndex = String(i);          // 底部筹码在最下层
   });
 }
 
@@ -397,7 +405,7 @@ function seatAnchor(seat) {
   return { x: el.left + dx / len * 40, y: el.top + dy / len * 40 };
 }
 
-/* 座位筹码堆的散布中心: 朝桌心 68px + 沿切线 60px —— 落在铭牌侧前方的空桌面,
+/* 座位筹码堆的散布中心: 朝桌心 46px + 沿切线 54px —— 挨着铭牌侧前方,
  * 避开底牌(朝桌心一侧)与下注额标签(铭牌正后) */
 function seatPileCenter(seat) {
   const el = seatEls[seat];
@@ -405,7 +413,7 @@ function seatPileCenter(seat) {
   const dx = TABLE_CENTER.x - el.left, dy = TABLE_CENTER.y - el.top;
   const len = Math.hypot(dx, dy) || 1;
   const nx = dx / len, ny = dy / len;          // 半径方向(指向桌心)
-  return { x: el.left + nx * 68 - ny * 60, y: el.top + ny * 68 + nx * 60 };
+  return { x: el.left + nx * 46 - ny * 54, y: el.top + ny * 46 + nx * 54 };
 }
 
 function scatterPoint(center, jx, jy) {
@@ -529,6 +537,7 @@ function takeFromPot(amount) {
 
 function trackFlight(chip) {
   chipModel.flying.add(chip);
+  chip.el.style.zIndex = "1000";          // 飞行筹码在最上层
   chipModel.pendingFlights++;
 }
 
@@ -538,6 +547,7 @@ function flightDone(chip, dest) {
   chip.el.getAnimations().forEach((a) => a.cancel());   // 解除 fill 对 left/top 的锁定
   if (dest === "pot") {
     if (chip.handNo !== chipModel.handNo) { chip.el.remove(); return; }  // 跨手牌的迟到筹码
+    chip.el.style.zIndex = String(100 + chipModel.pot.length);  // 后落者盖上
     chipModel.pot.push(chip); placeChip(chip.el, chip.x, chip.y); return;
   }
   if (!dest) { chip.el.remove(); return; }
@@ -715,6 +725,7 @@ function chipSync(d) {
       for (let k = 0; k < cnt; k++) {
         const p = potLandingPoint(zone);
         const chip = newChip(Number(dg), p.x, p.y);
+        chip.el.style.zIndex = String(100 + chipModel.pot.length);
         chip.el.animate([{ transform: "scale(.3)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }],
           { duration: 200, easing: "ease-out" });
         chipModel.pot.push(chip);
