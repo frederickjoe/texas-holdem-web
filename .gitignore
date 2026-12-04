@@ -5,3 +5,5 @@ venv/
 *.tar.gz
 nohup.out
 .DS_Store
+browser-*.log
+browser-*.pid

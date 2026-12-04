@@ -364,7 +364,10 @@ class Room:
         if equity >= 0.60 and equity * (opp + 1) >= 1.55 and max_to > self.current_bet:
             if equity >= 0.90:
                 return ("raise", max_to)          # 近乎必胜: 全下
-            target = self.current_bet + max(self.min_raise, round(pot * 0.75))
+            raw = self.current_bet + max(self.min_raise, round(pot * 0.75))
+            target = (raw // 5) * 5               # 取整到 5, 筹码可精确拆分
+            if target < self.current_bet + self.min_raise:
+                target = raw
             target = min(target, max_to)          # 不足则全下(短加注)
             return ("raise", target)
 
