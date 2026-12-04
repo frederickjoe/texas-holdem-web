@@ -397,23 +397,22 @@ function potZoneRect() {
   };
 }
 
-function seatAnchor(seat) {
-  const el = seatEls[seat];
-  if (!el || el.left == null) return null;
-  const dx = TABLE_CENTER.x - el.left, dy = TABLE_CENTER.y - el.top;
-  const len = Math.hypot(dx, dy) || 1;
-  return { x: el.left + dx / len * 40, y: el.top + dy / len * 40 };
-}
-
-/* 座位筹码堆的散布中心: 朝桌心 46px + 沿切线 54px —— 挨着铭牌侧前方,
- * 避开底牌(朝桌心一侧)与下注额标签(铭牌正后) */
+/* 座位筹码堆锚点: 实测铭牌位置 —— 堆贴在铭牌右侧、底边与铭牌下缘对齐;
+ * 座位本身靠右缘时(堆会伸出桌外)自动翻到铭牌左侧 */
 function seatPileCenter(seat) {
   const el = seatEls[seat];
-  if (!el || el.left == null) return TABLE_CENTER;
-  const dx = TABLE_CENTER.x - el.left, dy = TABLE_CENTER.y - el.top;
-  const len = Math.hypot(dx, dy) || 1;
-  const nx = dx / len, ny = dy / len;          // 半径方向(指向桌心)
-  return { x: el.left + nx * 46 - ny * 54, y: el.top + ny * 46 + nx * 54 };
+  if (!el || !el.plate) return TABLE_CENTER;
+  const layer = $("#chip-layer");
+  const pr = el.plate.getBoundingClientRect();
+  const lr = layer.getBoundingClientRect();
+  const s = state.tableScale || 1;
+  const right = (pr.right - lr.left) / s;
+  const bottom = (pr.bottom - lr.top) / s;
+  const flip = right > lr.width / s - 70;     // 铭牌已贴近桌右缘
+  return {
+    x: flip ? (pr.left - lr.left) / s - 10 : right + 10,
+    y: bottom - 10,
+  };
 }
 
 function scatterPoint(center, jx, jy) {
