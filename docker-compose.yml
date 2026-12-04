@@ -1,0 +1,9 @@
+services:
+  poker:
+    build: .
+    container_name: texas-holdem
+    ports:
+      - "8642:8000"          # 宿主机端口: 容器端口
+    environment:
+      POKER_MAX_PLAYERS: 12  # 每桌人数上限 (2-12)
+    restart: unless-stopped
