@@ -392,11 +392,14 @@ function potZoneRect() {
   const layer = $("#chip-layer"), zone = $("#chip-zone");
   const lr = layer.getBoundingClientRect(), zr = zone.getBoundingClientRect();
   const s = state.tableScale || 1;
+  const pad = 16;                     // 筹码半径 + 一点余量
+  const radius = parseFloat(getComputedStyle(zone).borderTopLeftRadius) || 0;
   return {
     cx: ((zr.left + zr.width / 2) - lr.left) / s,
     cy: ((zr.top + zr.height / 2) - lr.top) / s,
-    rx: (zr.width / s) / 2 - 24,
-    ry: (zr.height / s) / 2 - 14,
+    rx: Math.max(0, (zr.width / s) / 2 - pad),
+    ry: Math.max(0, (zr.height / s) / 2 - pad),
+    cr: Math.max(0, radius - pad),     // 内缩后的圆角半径
   };
 }
 
@@ -425,10 +428,26 @@ function scatterPoint(center, jx, jy) {
   };
 }
 
-/* 筹码区落点: 椭圆内近似均匀撒点 */
+/* 筹码区落点: 圆角矩形内近似均匀撒点(角落用扇形裁剪) */
 function potLandingPoint(zone) {
-  const r = Math.sqrt(Math.random()), a = Math.random() * Math.PI * 2;
-  return { x: zone.cx + zone.rx * r * Math.cos(a), y: zone.cy + zone.ry * r * Math.sin(a) };
+  const { rx, ry, cr } = zone;
+  const qx = Math.max(0, rx - cr), qy = Math.max(0, ry - cr);
+  for (let i = 0; i < 12; i++) {
+    const x = (Math.random() * 2 - 1) * rx;
+    const y = (Math.random() * 2 - 1) * ry;
+    if (Math.abs(x) <= qx || Math.abs(y) <= qy) {
+      return { x: zone.cx + x, y: zone.cy + y };
+    }
+    const dx = Math.abs(x) - qx, dy = Math.abs(y) - qy;
+    if (dx * dx + dy * dy <= cr * cr) {
+      return { x: zone.cx + x, y: zone.cy + y };
+    }
+  }
+  // 极端情况下退回到圆角内的安全矩形
+  return {
+    x: zone.cx + (Math.random() * 2 - 1) * qx,
+    y: zone.cy + (Math.random() * 2 - 1) * qy,
+  };
 }
 
 /* ---------- 取筹码(带找零) ---------- */
