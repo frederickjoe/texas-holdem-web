@@ -9,6 +9,20 @@
 - **排行榜**：按净胜筹码（当前筹码 − 总买入）实时排序，重新买入计入买入额（净值可为负），离场/被踢玩家保留在榜上，每局结束刷新。
 - 断线的玩家保留座位 8 秒（防刷新误踢），轮到时 4 秒内自动跳过，下一局开始时移出座位。
 
+## 界面预览
+
+<p align="center">
+  <img src="docs/screenshots/login.jpg" width="360" alt="登录页">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/table.jpg" width="860" alt="牌桌对局">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/showdown.jpg" width="860" alt="摊牌结算">
+</p>
+
 ## 运行
 
 ### 方式一：Docker（推荐）
