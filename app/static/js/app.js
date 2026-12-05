@@ -262,7 +262,7 @@ const CHIP_COLORS = {
   500: "#E1B12C", 100: "#C0392B", 50: "#2E9E5B",
   20: "#2E6FD9", 10: "#222222", 5: "#4A4A4A", 1: "#8A8A8A",
 };
-const CHIP_SIZES = { 500: 34, 100: 32, 50: 30, 20: 28, 10: 26, 5: 24, 1: 18 };
+const CHIP_SIZE = 30;                      // 所有面额筹码统一大小
 const TABLE_CENTER = { x: 530, y: 292 };   // #table-inner 内边盒中心
 
 const chipModel = {
@@ -299,14 +299,14 @@ function decompose(amount) {
 function chipGradient(denom, rot) {
   const base = CHIP_COLORS[denom] || CHIP_COLORS[1];
   const spot = lightenHex(base, 0.55);
-  const w = 0.30 * 180 / Math.PI;          // 色斑弧长 ≈ 17.19°
+  const w = 0.30 * 180 / Math.PI;          // 色斑弧长 ≈ 17.19°(8 等分均匀分布)
   const parts = [];
   for (let i = 0; i < 8; i++) {
     const c = i * 45;
     parts.push(`${spot} ${c}deg ${c + w}deg`);
     parts.push(`${base} ${c + w}deg ${c + 45}deg`);
   }
-  return `radial-gradient(circle, #f5f2e8 0 34%, rgba(0,0,0,0) 34.6%),` +
+  return `radial-gradient(circle, #f5f2e8 0 50%, rgba(0,0,0,0) 50.6%),` +
     `conic-gradient(from ${(rot - w / 2).toFixed(2)}deg, ${parts.join(",")})`;
 }
 
@@ -319,7 +319,7 @@ function makeChipEl(denom) {
 /* 正视图(圆形带面值) / 侧视图(扁条码堆) 双形态; 同一实体在两种形态间切换 */
 function convertChipView(chip, side) {
   const el = chip.el;
-  const s = CHIP_SIZES[chip.denom] || 20;
+  const s = CHIP_SIZE;
   el.replaceChildren();
   if (side) {
     el.className = "chip side";
@@ -343,7 +343,6 @@ function convertChipView(chip, side) {
       const v = document.createElement("span");
       v.className = "v";
       v.textContent = chip.denom;
-      if (s <= 24) v.style.fontSize = "9px";
       el.appendChild(v);
     }
   }
